@@ -119,3 +119,7 @@ The Express API uses a layered modular structure:
 - `services/` — Application and domain logic
 - `middlewares/` — Centralized error handling, 404 handler, and Zod request validation
 - `lib/` — Environment validation, Prisma client singleton, and `AppError`
+
+## Demo Credentials
+
+After running `bun --filter @careflow/api db:seed`, see [DEMO_CREDENTIALS.md](./DEMO_CREDENTIALS.md) for fictional demo login accounts across all roles.

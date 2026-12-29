@@ -7,4 +7,414 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Add CareFlow domain models here as features are implemented.
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum Role {
+  ADMIN
+  RECEPTIONIST
+  DOCTOR
+  LAB_TECH
+  PATIENT
+}
+
+enum SlotStatus {
+  AVAILABLE
+  BOOKED
+  CANCELLED
+  BLOCKED
+}
+
+enum AppointmentStatus {
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  RESCHEDULED
+}
+
+enum QueueStatus {
+  WAITING
+  CALLED
+  IN_CONSULTATION
+  COMPLETED
+  SKIPPED
+}
+
+enum LabOrderStatus {
+  ORDERED
+  SAMPLE_COLLECTED
+  PROCESSING
+  PENDING_APPROVAL
+  PUBLISHED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  REFUNDED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  MOBILE_BANKING
+  SIMULATED
+}
+
+enum PaymentType {
+  PAYMENT
+  REFUND
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL_SIMULATED
+  SMS_SIMULATED
+}
+
+// =============================================================================
+// ORGANIZATION & IDENTITY
+// =============================================================================
+
+model Branch {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  address   String
+  phone     String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users            User[]
+  doctorSchedules  DoctorSchedule[]
+  timeSlots        TimeSlot[]
+  appointments     Appointment[]
+  queueEntries     QueueEntry[]
+  labOrders        LabOrder[]
+  invoices         Invoice[]
+
+  @@map("branches")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  phone        String?
+  role         Role     @default(PATIENT)
+  branchId     String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branch              Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  patientProfile      Patient?
+  doctorProfile       Doctor?
+  assignedLabOrders   LabOrder[]     @relation("LabTechOrders")
+  approvedLabOrders   LabOrder[]     @relation("ApproverOrders")
+  recordedPayments    Payment[]      @relation("PaymentRecorder")
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+
+  @@index([role])
+  @@index([branchId])
+  @@map("users")
+}
+
+/// Single unified patient profile shared across all CareFlow branches.
+model Patient {
+  id          String    @id @default(cuid())
+  patientCode String    @unique // e.g., CF-P-10001
+  userId      String?   @unique
+  fullName    String
+  email       String?
+  phone       String    @unique
+  dateOfBirth DateTime?
+  gender      String?
+  bloodGroup  String?
+  address     String?
+  version     Int       @default(1) // Optimistic locking
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  appointments Appointment[]
+  labOrders    LabOrder[]
+  invoices     Invoice[]
+
+  @@index([fullName])
+  @@map("patients")
+}
+
+model Doctor {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  specialty       String
+  qualification   String
+  registrationNo  String   @unique
+  consultationFee Decimal  @db.Decimal(10, 2)
+  avgConsultMins  Int      @default(15)
+  bio             String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schedules    DoctorSchedule[]
+  timeSlots    TimeSlot[]
+  appointments Appointment[]
+  queueEntries QueueEntry[]
+
+  @@index([specialty])
+  @@map("doctors")
+}
+
+// =============================================================================
+// SCHEDULING, APPOINTMENTS & REAL-TIME QUEUE
+// =============================================================================
+
+model DoctorSchedule {
+  id            String   @id @default(cuid())
+  doctorId      String
+  branchId      String
+  dayOfWeek     Int      // 0 = Sunday ... 6 = Saturday
+  startMinute   Int      // Minutes from midnight (e.g., 540 = 09:00)
+  endMinute     Int      // Minutes from midnight (e.g., 780 = 13:00)
+  slotDuration  Int      @default(20)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, branchId, dayOfWeek, startMinute])
+  @@index([branchId, dayOfWeek])
+  @@map("doctor_schedules")
+}
+
+model TimeSlot {
+  id        String     @id @default(cuid())
+  doctorId  String
+  branchId  String
+  startTime DateTime
+  endTime   DateTime
+  status    SlotStatus @default(AVAILABLE)
+  version   Int        @default(1) // Optimistic locking against concurrent booking
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  doctor      Doctor       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branch      Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  appointment Appointment?
+
+  @@unique([doctorId, branchId, startTime])
+  @@index([doctorId, startTime, status])
+  @@index([branchId, startTime])
+  @@map("time_slots")
+}
+
+model Appointment {
+  id                 String            @id @default(cuid())
+  appointmentCode    String            @unique // e.g., CF-A-20261229-001
+  patientId          String
+  doctorId           String
+  branchId           String
+  /// Unique constraint enforces at the DB level that one slot can never be double-booked.
+  slotId             String            @unique
+  status             AppointmentStatus @default(CONFIRMED)
+  reason             String?
+  cancellationReason String?
+  notes              String?
+  version            Int               @default(1) // Optimistic locking
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  patient    Patient     @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor     Doctor      @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  branch     Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  slot       TimeSlot    @relation(fields: [slotId], references: [id], onDelete: Restrict)
+  queueEntry QueueEntry?
+  invoice    Invoice?
+
+  @@index([patientId, createdAt])
+  @@index([doctorId, status])
+  @@index([branchId, status])
+  @@map("appointments")
+}
+
+model QueueEntry {
+  id            String      @id @default(cuid())
+  appointmentId String      @unique
+  doctorId      String
+  branchId      String
+  queueDate     DateTime    @db.Date
+  serialNumber  Int
+  status        QueueStatus @default(WAITING)
+  calledAt      DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  version       Int         @default(1)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  doctor      Doctor      @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branch      Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, branchId, queueDate, serialNumber])
+  @@index([doctorId, branchId, queueDate, status])
+  @@map("queue_entries")
+}
+
+// =============================================================================
+// DIAGNOSTICS & LABORATORY WORKFLOW
+// =============================================================================
+
+model DiagnosticTest {
+  id              String   @id @default(cuid())
+  code            String   @unique // e.g., CBC, LIPID, HBA1C
+  name            String
+  category        String
+  price           Decimal  @db.Decimal(10, 2)
+  turnaroundHours Int      @default(24)
+  sampleType      String   @default("Blood")
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  labOrders LabOrder[]
+
+  @@map("diagnostic_tests")
+}
+
+model LabOrder {
+  id                 String         @id @default(cuid())
+  orderCode          String         @unique // e.g., CF-L-20261229-001
+  patientId          String
+  diagnosticTestId   String
+  branchId           String
+  status             LabOrderStatus @default(ORDERED)
+  sampleBarcode      String?        @unique
+  resultSummary      String?
+  resultNotes        String?
+  reportUrl          String?
+  assignedTechId     String?
+  approvedById       String?
+  sampleCollectedAt  DateTime?
+  publishedAt        DateTime?
+  version            Int            @default(1) // Optimistic locking
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  patient        Patient        @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  diagnosticTest DiagnosticTest @relation(fields: [diagnosticTestId], references: [id], onDelete: Restrict)
+  branch         Branch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assignedTech   User?          @relation("LabTechOrders", fields: [assignedTechId], references: [id], onDelete: SetNull)
+  approvedBy     User?          @relation("ApproverOrders", fields: [approvedById], references: [id], onDelete: SetNull)
+  invoice        Invoice?
+
+  @@index([patientId, createdAt])
+  @@index([branchId, status])
+  @@index([status])
+  @@map("lab_orders")
+}
+
+// =============================================================================
+// FINANCE & BILLING
+// =============================================================================
+
+model Invoice {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique // e.g., CF-INV-20261229-001
+  patientId     String
+  branchId      String
+  appointmentId String?       @unique
+  labOrderId    String?       @unique
+  subtotal      Decimal       @db.Decimal(10, 2)
+  discount      Decimal       @default(0) @db.Decimal(10, 2)
+  total         Decimal       @db.Decimal(10, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(10, 2)
+  status        InvoiceStatus @default(UNPAID)
+  notes         String?
+  version       Int           @default(1) // Optimistic locking
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  branch      Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  labOrder    LabOrder?    @relation(fields: [labOrderId], references: [id], onDelete: SetNull)
+  payments    Payment[]
+
+  @@index([branchId, status])
+  @@index([patientId, createdAt])
+  @@map("invoices")
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  invoiceId    String
+  amount       Decimal       @db.Decimal(10, 2)
+  method       PaymentMethod @default(SIMULATED)
+  type         PaymentType   @default(PAYMENT)
+  reference    String?
+  note         String?
+  recordedById String?
+  createdAt    DateTime      @default(now())
+
+  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  recordedBy User?   @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId, createdAt])
+  @@map("payments")
+}
+
+// =============================================================================
+// NOTIFICATIONS & AUDITABILITY
+// =============================================================================
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  channel   NotificationChannel @default(IN_APP)
+  title     String
+  message   String
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String   // e.g., APPOINTMENT_BOOKED, LAB_REPORT_PUBLISHED, INVOICE_PAYMENT_RECORDED
+  entityType String   // e.g., Appointment, LabOrder, Invoice
+  entityId   String
+  before     Json?
+  after      Json?
+  reason     String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

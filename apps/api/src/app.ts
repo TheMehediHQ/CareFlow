@@ -16,6 +16,18 @@ export const createApp = (): Express => {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
+  app.get("/", (_req, res) => {
+    res.status(200).json({
+      success: true,
+      data: {
+        service: "careflow-api",
+        status: "running",
+        health: "/api/health",
+        auth: "/api/auth",
+      },
+    });
+  });
+
   app.use("/api", apiRouter);
 
   app.use(notFoundHandler);
