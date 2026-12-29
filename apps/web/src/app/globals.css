@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -23,23 +24,24 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.99 0.003 210);
+  --foreground: oklch(0.2 0.025 225);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --radius: 0.625rem;
+  --card-foreground: oklch(0.2 0.025 225);
+  /* Refined clinical teal */
+  --primary: oklch(0.49 0.1 190);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.955 0.015 200);
+  --secondary-foreground: oklch(0.28 0.04 205);
+  --muted: oklch(0.96 0.008 215);
+  --muted-foreground: oklch(0.49 0.025 220);
+  --accent: oklch(0.945 0.025 190);
+  --accent-foreground: oklch(0.26 0.055 195);
+  --destructive: oklch(0.56 0.22 25);
+  --destructive-foreground: oklch(0.99 0 0);
+  --border: oklch(0.9 0.012 215);
+  --ring: oklch(0.52 0.1 190);
+  --radius: 0.75rem;
 }
 
 @layer base {
@@ -49,5 +51,6 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }

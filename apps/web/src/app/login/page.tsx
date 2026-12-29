@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { KeyRound } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,11 +10,36 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 
 const DEMO_ACCOUNTS = [
-  { label: "Admin", email: "admin@careflow.demo", role: "ADMIN" },
-  { label: "Receptionist", email: "reception@careflow.demo", role: "RECEPTIONIST" },
-  { label: "Dr. Karim", email: "dr.karim@careflow.demo", role: "DOCTOR" },
-  { label: "Lab Tech", email: "lab@careflow.demo", role: "LAB_TECH" },
-  { label: "Patient", email: "patient@careflow.demo", role: "PATIENT" },
+  {
+    label: "Admin",
+    desc: "Analytics, audit log & full access",
+    email: "admin@careflow.demo",
+    role: "ADMIN",
+  },
+  {
+    label: "Receptionist",
+    desc: "Queue desk, bookings & billing",
+    email: "reception@careflow.demo",
+    role: "RECEPTIONIST",
+  },
+  {
+    label: "Dr. Tariq Karim",
+    desc: "Cardiology queue & lab approvals",
+    email: "dr.karim@careflow.demo",
+    role: "DOCTOR",
+  },
+  {
+    label: "Lab Technician",
+    desc: "Sample collection & processing",
+    email: "lab@careflow.demo",
+    role: "LAB_TECH",
+  },
+  {
+    label: "Amina Rahman",
+    desc: "Unified patient portal & reports",
+    email: "patient@careflow.demo",
+    role: "PATIENT",
+  },
 ];
 
 export default function LoginPage() {
@@ -46,46 +72,54 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-6 md:grid-cols-5">
-      <Card className="md:col-span-3">
-        <CardHeader>
-          <div className="flex gap-2 pb-2">
-            <Button
+    <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-12">
+      <Card className="shadow-sm md:col-span-7">
+        <CardHeader className="space-y-4">
+          <div className="inline-flex w-fit rounded-lg border border-border bg-muted p-1">
+            <button
               type="button"
-              variant={mode === "login" ? "default" : "outline"}
-              size="sm"
               onClick={() => {
                 setMode("login");
                 setError(null);
               }}
+              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                mode === "login"
+                  ? "bg-white text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
               Sign in
-            </Button>
-            <Button
+            </button>
+            <button
               type="button"
-              variant={mode === "register" ? "default" : "outline"}
-              size="sm"
               onClick={() => {
                 setMode("register");
                 setError(null);
               }}
+              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                mode === "register"
+                  ? "bg-white text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
               Register Patient
-            </Button>
+            </button>
           </div>
-          <CardTitle>
-            {mode === "login" ? "Sign in to CareFlow" : "Create Unified Patient ID"}
-          </CardTitle>
-          <CardDescription>
-            {mode === "login"
-              ? "Access appointments, live queue, diagnostic reports, billing, or admin analytics."
-              : "One patient profile works seamlessly across every CareFlow branch."}
-          </CardDescription>
+          <div>
+            <CardTitle className="text-2xl">
+              {mode === "login" ? "Welcome back" : "Create Unified Patient ID"}
+            </CardTitle>
+            <CardDescription className="mt-1">
+              {mode === "login"
+                ? "Sign in to access appointments, live queue, diagnostic reports, billing, or analytics."
+                : "One patient profile works seamlessly across every CareFlow branch."}
+            </CardDescription>
+          </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === "register" && (
-              <>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">Full Name</label>
                   <Input
@@ -104,7 +138,7 @@ export default function LoginPage() {
                     placeholder="+8801711000000"
                   />
                 </div>
-              </>
+              </div>
             )}
 
             <div className="space-y-1.5">
@@ -130,23 +164,29 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
                 {error}
               </div>
             )}
 
-            <Button type="submit" className="w-full" disabled={submitting}>
+            <Button type="submit" size="lg" className="w-full shadow-sm" disabled={submitting}>
               {submitting ? "Please wait..." : mode === "login" ? "Sign in" : "Create Account"}
             </Button>
           </form>
         </CardContent>
       </Card>
 
-      <Card className="md:col-span-2">
+      <Card className="shadow-sm md:col-span-5">
         <CardHeader>
-          <CardTitle>Demo Accounts</CardTitle>
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-primary" />
+            <CardTitle className="text-base">Quick Demo Accounts</CardTitle>
+          </div>
           <CardDescription>
-            Click any role to autofill credentials (password: <code>Password123!</code>).
+            Click any role to autofill. Shared password:{" "}
+            <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">
+              Password123!
+            </code>
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -160,13 +200,15 @@ export default function LoginPage() {
                 setPassword("Password123!");
                 setError(null);
               }}
-              className="flex w-full items-center justify-between rounded-lg border border-border px-3 py-2.5 text-left transition-colors hover:bg-accent"
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-white px-3.5 py-2.5 text-left transition-all hover:border-primary/40 hover:bg-accent/50"
             >
-              <div>
+              <div className="min-w-0">
                 <p className="text-sm font-medium">{acct.label}</p>
-                <p className="text-xs text-muted-foreground">{acct.email}</p>
+                <p className="truncate text-xs text-muted-foreground">{acct.desc}</p>
               </div>
-              <Badge variant="outline">{acct.role}</Badge>
+              <Badge variant="outline" className="shrink-0 text-[10px]">
+                {acct.role}
+              </Badge>
             </button>
           ))}
         </CardContent>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Radio } from "lucide-react";
+import { Radio, Users, Clock, CalendarDays } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,19 +75,27 @@ export default function QueuePage() {
     }
   };
 
+  const nowServing = board?.entries.find(
+    (e) => e.status === "CALLED" || e.status === "IN_CONSULTATION",
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Live Queue Board</h1>
           <p className="text-muted-foreground">
-            Powered by Server-Sent Events (SSE) — updates instantaneously with zero refresh.
+            Server-Sent Events (SSE) — updates instantaneously with zero manual refresh.
           </p>
         </div>
 
-        <Badge variant={connected ? "success" : "warning"} className="gap-1.5 px-3 py-1">
-          <Radio className="h-3.5 w-3.5" />
-          {connected ? "LIVE" : "RECONNECTING..."}
+        <Badge variant={connected ? "success" : "warning"} className="gap-2 px-3 py-1.5">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              connected ? "animate-pulse bg-emerald-500" : "bg-amber-500"
+            }`}
+          />
+          {connected ? "LIVE STREAM" : "RECONNECTING"}
         </Badge>
       </div>
 
@@ -97,24 +105,57 @@ export default function QueuePage() {
         </div>
       )}
 
+      {nowServing && (
+        <Card className="border-primary/30 bg-gradient-to-r from-teal-50 via-white to-sky-50">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 py-5">
+            <div className="flex items-center gap-4">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-2xl font-bold text-primary-foreground shadow-sm">
+                #{nowServing.serialNumber}
+              </div>
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-primary uppercase">
+                  Now Serving
+                </p>
+                <p className="text-xl font-semibold">{nowServing.appointment.patient.fullName}</p>
+                <p className="text-sm text-muted-foreground">
+                  {nowServing.doctor.fullName} · {nowServing.branch.name}
+                </p>
+              </div>
+            </div>
+            <Badge variant={STATUS_BADGE[nowServing.status] ?? "info"} className="px-3 py-1">
+              {nowServing.status}
+            </Badge>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardDescription>Queue Date</CardDescription>
-            <CardTitle className="text-2xl">{board?.date ?? "—"}</CardTitle>
+            <CalendarDays className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-semibold">{board?.date ?? "—"}</p>
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardDescription>Total Today</CardDescription>
-            <CardTitle className="text-2xl">{board?.total ?? 0}</CardTitle>
+            <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-semibold">{board?.total ?? 0}</p>
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardDescription>Waiting Now</CardDescription>
-            <CardTitle className="text-2xl">{board?.waitingCount ?? 0}</CardTitle>
+            <Clock className="h-4 w-4 text-primary" />
           </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-semibold text-primary">{board?.waitingCount ?? 0}</p>
+          </CardContent>
         </Card>
       </div>
 
@@ -129,19 +170,28 @@ export default function QueuePage() {
         </CardHeader>
         <CardContent>
           {!board || board.entries.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              No patients in today&apos;s queue yet. Book a slot from Doctors &amp; Booking to see
-              it appear live!
-            </p>
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-12 text-center">
+              <Radio className="mb-3 h-8 w-8 text-muted-foreground/60" />
+              <p className="font-medium">Queue is currently empty</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Book an appointment from Doctors to watch serial updates appear live here.
+              </p>
+            </div>
           ) : (
             <div className="space-y-3">
               {board.entries.map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-white p-4 transition-colors hover:border-primary/30 sm:flex-row sm:items-center"
                 >
                   <div className="flex items-center gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground">
+                    <div
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-base font-bold ${
+                        entry.status === "CALLED" || entry.status === "IN_CONSULTATION"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-secondary text-secondary-foreground"
+                      }`}
+                    >
                       #{entry.serialNumber}
                     </div>
                     <div>
@@ -155,7 +205,7 @@ export default function QueuePage() {
                         {entry.doctor.fullName} ({entry.doctor.specialty}) · {entry.branch.name}
                       </p>
                       {entry.status === "WAITING" && (
-                        <p className="mt-1 text-xs font-medium text-sky-700">
+                        <p className="mt-1 text-xs font-medium text-primary">
                           {entry.patientsAhead} ahead · Est. wait ~{entry.estimatedWaitMinutes} min
                         </p>
                       )}
