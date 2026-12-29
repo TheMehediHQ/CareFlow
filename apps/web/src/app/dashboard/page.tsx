@@ -20,6 +20,8 @@ import {
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { apiFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -151,6 +153,13 @@ export default function DashboardPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
+  const [cancelTarget, setCancelTarget] = useState<AppointmentItem | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [releaseSlot, setReleaseSlot] = useState(true);
+  const [refundTarget, setRefundTarget] = useState<InvoiceItem | null>(null);
+  const [refundAmount, setRefundAmount] = useState("");
+  const [refundNote, setRefundNote] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -288,27 +297,80 @@ export default function DashboardPage() {
     setRefreshing(false);
   };
 
-  const handleCancelAppointment = async (appt: AppointmentItem) => {
-    const reason = window.prompt(
-      `Reason for cancelling ${appt.appointmentCode}:`,
-      "Schedule change requested",
-    );
-    if (!reason || reason.trim().length < 3) return;
-    setBusyId(appt.id);
+  const openCancelModal = (appt: AppointmentItem) => {
+    setCancelTarget(appt);
+    setCancelReason("");
+    setReleaseSlot(true);
+    setModalError(null);
+  };
+
+  const confirmCancelAppointment = async () => {
+    if (!cancelTarget) return;
+    if (cancelReason.trim().length < 3) {
+      setModalError("Please provide a cancellation reason (at least 3 characters).");
+      return;
+    }
+    setBusyId(cancelTarget.id);
+    setModalError(null);
     setFeedback(null);
     try {
-      await apiFetch(`/api/appointments/${appt.id}/cancel`, {
+      await apiFetch(`/api/appointments/${cancelTarget.id}/cancel`, {
         method: "POST",
         body: JSON.stringify({
-          reason: reason.trim(),
-          version: appt.version,
-          releaseSlot: true,
+          reason: cancelReason.trim(),
+          version: cancelTarget.version,
+          releaseSlot,
         }),
       });
-      setFeedback({ type: "ok", text: `Cancelled ${appt.appointmentCode} and released slot.` });
+      setFeedback({
+        type: "ok",
+        text: `Cancelled ${cancelTarget.appointmentCode}${releaseSlot ? " and released slot" : ""}.`,
+      });
+      setCancelTarget(null);
       await loadData();
     } catch (err) {
-      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Cancel failed" });
+      setModalError(err instanceof Error ? err.message : "Cancel failed");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openRefundModal = (inv: InvoiceItem) => {
+    setRefundTarget(inv);
+    setRefundAmount(String(inv.paidAmount));
+    setRefundNote("");
+    setModalError(null);
+  };
+
+  const confirmRefund = async () => {
+    if (!refundTarget) return;
+    const amt = Number(refundAmount);
+    if (!Number.isFinite(amt) || amt <= 0 || amt > refundTarget.paidAmount) {
+      setModalError(`Enter a valid amount between 1 and ${refundTarget.paidAmount}.`);
+      return;
+    }
+    setBusyId(refundTarget.id);
+    setModalError(null);
+    setFeedback(null);
+    try {
+      await apiFetch(`/api/billing/invoices/${refundTarget.id}/payments`, {
+        method: "POST",
+        body: JSON.stringify({
+          amount: amt,
+          method: "SIMULATED",
+          type: "REFUND",
+          note: refundNote.trim() || "Refund issued via workspace",
+          version: refundTarget.version,
+        }),
+      });
+      setFeedback({
+        type: "ok",
+        text: `Refunded ${formatCurrency(amt)} for ${refundTarget.invoiceNumber}.`,
+      });
+      setRefundTarget(null);
+      await loadData();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : "Refund failed");
     } finally {
       setBusyId(null);
     }
@@ -668,11 +730,7 @@ export default function DashboardPage() {
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         {appt.status !== "CANCELLED" && appt.status !== "COMPLETED" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleCancelAppointment(appt)}
-                          >
+                          <Button size="sm" variant="outline" onClick={() => openCancelModal(appt)}>
                             Cancel
                           </Button>
                         )}
@@ -866,16 +924,7 @@ export default function DashboardPage() {
                             size="sm"
                             variant="ghost"
                             disabled={busyId === inv.id}
-                            onClick={() => {
-                              const amt = Number(
-                                window.prompt(
-                                  `Refund amount (max ${inv.paidAmount}):`,
-                                  String(Math.min(100, inv.paidAmount)),
-                                ),
-                              );
-                              if (!Number.isFinite(amt) || amt <= 0) return;
-                              void handlePayInvoice(inv, amt, "REFUND");
-                            }}
+                            onClick={() => openRefundModal(inv)}
                           >
                             Refund
                           </Button>
@@ -917,6 +966,113 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
+
+      {/* Cancel Appointment Modal */}
+      <Modal
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        title="Cancel Appointment"
+        description={
+          cancelTarget
+            ? `${cancelTarget.appointmentCode} · ${cancelTarget.patient.fullName} with ${cancelTarget.doctor.user.fullName}`
+            : undefined
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">Cancellation reason</label>
+            <textarea
+              rows={3}
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="e.g., Doctor emergency, patient requested reschedule..."
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
+
+          <label className="flex items-center gap-2.5 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={releaseSlot}
+              onChange={(e) => setReleaseSlot(e.target.checked)}
+              className="h-4 w-4 rounded border-border accent-primary"
+            />
+            Release this time slot back to available for other patients
+          </label>
+
+          {modalError && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {modalError}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setCancelTarget(null)}>
+              Keep Appointment
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={busyId === cancelTarget?.id}
+              onClick={confirmCancelAppointment}
+            >
+              {busyId === cancelTarget?.id ? "Cancelling..." : "Confirm Cancel"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Refund Modal */}
+      <Modal
+        open={Boolean(refundTarget)}
+        onClose={() => setRefundTarget(null)}
+        title="Issue Refund"
+        description={
+          refundTarget
+            ? `${refundTarget.invoiceNumber} · Paid ${formatCurrency(refundTarget.paidAmount)}`
+            : undefined
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">
+              Refund amount (max {refundTarget ? formatCurrency(refundTarget.paidAmount) : ""})
+            </label>
+            <Input
+              type="number"
+              min={1}
+              max={refundTarget?.paidAmount}
+              step="0.01"
+              value={refundAmount}
+              onChange={(e) => setRefundAmount(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-foreground">Note (optional)</label>
+            <Input
+              value={refundNote}
+              onChange={(e) => setRefundNote(e.target.value)}
+              placeholder="e.g., Discount adjustment or cancelled visit"
+            />
+          </div>
+
+          {modalError && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {modalError}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setRefundTarget(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" disabled={busyId === refundTarget?.id} onClick={confirmRefund}>
+              {busyId === refundTarget?.id ? "Processing..." : "Confirm Refund"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
