@@ -105,6 +105,6 @@ Key automated tests included:
 - **GitHub Repository:** https://github.com/TheMehediHQ/CareFlow
 - **Demo Credentials:** `DEMO_CREDENTIALS.md` (all accounts use `Password123!`)
 - **Database ERD:** `docs/ERD.md`
-- **API Documentation (Swagger UI):** `http://localhost:4000/api/docs` (or `<DEPLOYED_API_URL>/api/docs`)
-- **Live Frontend URL:** `<ADD_VERCEL_URL_AFTER_DEPLOY>`
-- **Live API URL:** `<ADD_API_URL_AFTER_DEPLOY>`
+- **API Documentation (Swagger UI):** `https://api-production-6f59291e.up.railway.app/api/docs`
+- **Live Frontend URL:** `<VERCEL_URL_PENDING>`
+- **Live API URL:** `https://api-production-6f59291e.up.railway.app`
