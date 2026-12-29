@@ -113,14 +113,14 @@ Maintain production-grade Git and GitHub practices throughout development:
 
 **Deadline:** 29 December 2026
 
-- [ ] GitHub repository link(s) including both frontend and backend source code
-- [ ] Live, deployed version of the application
-- [ ] Local setup and run instructions
-- [ ] API documentation (Swagger / OpenAPI, Postman, or equivalent)
-- [ ] Demo credentials for each implemented user role
-- [ ] Database schema or Entity Relationship Diagram (ERD)
-- [ ] Instructions for running automated tests
-- [ ] Short explanation document (Google Doc) covering:
+- [x] GitHub repository link(s) including both frontend and backend source code
+- [x] Live, deployed version of the application
+- [x] Local setup and run instructions
+- [x] API documentation (Swagger / OpenAPI, Postman, or equivalent)
+- [x] Demo credentials for each implemented user role
+- [x] Database schema or Entity Relationship Diagram (ERD)
+- [x] Instructions for running automated tests
+- [ ] Short explanation document (Google Doc) covering: *(draft ready in [SUBMISSION.md](./SUBMISSION.md) — copy to Google Docs & share link)*
   - Understanding of the business challenges
   - Problems identified and prioritized
   - Proposed solution and reasoning

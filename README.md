@@ -2,6 +2,14 @@
 
 Production-ready TypeScript monorepo for the **CareFlow** multi-branch healthcare & diagnostic center platform.
 
+## Live Demo
+
+- **Web App:** https://careflow.mehedi.cyou
+- **API Base URL:** https://api-production-6f59291e.up.railway.app
+- **Swagger UI (API Docs):** https://api-production-6f59291e.up.railway.app/api/docs
+- **Health Check:** https://api-production-6f59291e.up.railway.app/api/health
+- **Demo Accounts:** See [DEMO_CREDENTIALS.md](./DEMO_CREDENTIALS.md) (all seeded accounts use `Password123!`)
+
 ## Highlights
 
 - **Double-Booking-Free Scheduling:** Atomic PostgreSQL conditional slot claim + `@unique` `slotId` constraint inside a single transaction (verified by 5-way concurrent test).
