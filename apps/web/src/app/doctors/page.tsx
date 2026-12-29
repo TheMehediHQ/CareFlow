@@ -20,6 +20,7 @@ interface Branch {
 interface Doctor {
   id: string;
   fullName: string;
+  email: string;
   specialty: string;
   qualification: string;
   consultationFee: number;
@@ -27,6 +28,13 @@ interface Doctor {
   bio: string | null;
   schedules: Array<{ branch: { id: string; code: string; name: string } }>;
 }
+
+const DOCTOR_PHOTOS: Record<string, string> = {
+  "dr.karim@careflow.demo": "/images/doctors/dr-karim.jpg",
+  "dr.sadia@careflow.demo": "/images/doctors/dr-sadia.jpg",
+  "dr.mehedi@careflow.demo": "/images/doctors/dr-mehedi.jpg",
+  "dr.tania@careflow.demo": "/images/doctors/dr-tania.jpg",
+};
 
 interface Slot {
   id: string;
@@ -222,9 +230,17 @@ export default function DoctorsPage() {
               <Card key={doctor.id} className="shadow-xs transition-shadow hover:shadow-md">
                 <CardHeader className="pb-4">
                   <div className="flex items-start gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-teal-800 text-sm font-semibold text-white shadow-xs">
-                      {initials}
-                    </div>
+                    {DOCTOR_PHOTOS[doctor.email] ? (
+                      <img
+                        src={DOCTOR_PHOTOS[doctor.email]}
+                        alt={doctor.fullName}
+                        className="h-16 w-16 shrink-0 rounded-2xl border border-border/80 object-cover object-top shadow-xs"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-teal-600 to-teal-800 text-sm font-semibold text-white shadow-xs">
+                        {initials}
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <CardTitle className="text-base">{doctor.fullName}</CardTitle>
