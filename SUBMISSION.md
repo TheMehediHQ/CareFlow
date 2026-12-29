@@ -106,5 +106,5 @@ Key automated tests included:
 - **Demo Credentials:** `DEMO_CREDENTIALS.md` (all accounts use `Password123!`)
 - **Database ERD:** `docs/ERD.md`
 - **API Documentation (Swagger UI):** `https://api-production-6f59291e.up.railway.app/api/docs`
-- **Live Frontend URL:** `<VERCEL_URL_PENDING>`
+- **Live Frontend URL:** `https://careflow-web-beryl.vercel.app`
 - **Live API URL:** `https://api-production-6f59291e.up.railway.app`
