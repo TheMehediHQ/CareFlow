@@ -7,6 +7,7 @@ import {
   Building2,
   CalendarCheck,
   CheckCircle2,
+  ChevronDown,
   FlaskConical,
   LayoutDashboard,
   MapPin,
@@ -88,8 +89,32 @@ const SAFEGUARDS = [
   },
 ];
 
+const FAQS = [
+  {
+    q: "Does one Patient ID work across all CareFlow branches?",
+    a: "Yes. Every patient receives a single unified Patient ID (e.g., CF-P-10001). You never need to re-register when visiting Dhanmondi, Uttara, or Banani — your appointments, lab reports, and invoices stay synced automatically.",
+  },
+  {
+    q: "Can two patients accidentally book the same doctor slot?",
+    a: "No. CareFlow uses atomic PostgreSQL transactions combined with a unique database constraint on Appointment.slotId. If two people request the exact same slot simultaneously, only one succeeds (201) and the other immediately receives a clear conflict message (409).",
+  },
+  {
+    q: "How do I monitor my queue serial without staying at the reception desk?",
+    a: "Open the Live Queue Monitor (/queue). It streams real-time updates via Server-Sent Events (SSE), showing the currently serving serial number, how many patients are ahead of you, and your estimated wait time with zero manual refreshing.",
+  },
+  {
+    q: "How are diagnostic lab reports approved and delivered?",
+    a: "Every lab order moves through a strict 5-stage pipeline: ORDERED → SAMPLE_COLLECTED → PROCESSING → PENDING_APPROVAL → PUBLISHED. Only a Doctor or Administrator can approve and publish a report, which immediately sends you an in-app notification.",
+  },
+  {
+    q: "What happens if a doctor cancels or changes their schedule?",
+    a: "When an appointment is cancelled with a reason, the system atomically updates the status, optionally releases the slot, records the change in the immutable Audit Trail, and immediately notifies the affected patient.",
+  },
+];
+
 export default function HomePage() {
   const [stats, setStats] = useState<LiveStats | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   useEffect(() => {
     Promise.all([
@@ -313,6 +338,42 @@ export default function HomePage() {
                 </div>
                 <p className="text-sm font-semibold">{item.title}</p>
                 <p className="text-xs leading-relaxed text-muted-foreground">{item.description}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Patient FAQ Accordion */}
+      <section className="rounded-2xl border border-border bg-white p-6 shadow-xs sm:p-8">
+        <div className="mb-5">
+          <h2 className="text-base font-semibold tracking-tight">Frequently Asked Questions</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Quick answers on multi-branch identity, live queue tracking, and report approval.
+          </p>
+        </div>
+        <div className="divide-y divide-border/70">
+          {FAQS.map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div key={item.q} className="py-3.5 first:pt-0 last:pb-0">
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                  className="flex w-full items-center justify-between gap-4 text-left text-sm font-medium text-foreground transition-colors hover:text-primary"
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200 ${
+                      isOpen ? "rotate-180 text-primary" : ""
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-muted-foreground">
+                    {item.a}
+                  </p>
+                )}
               </div>
             );
           })}
