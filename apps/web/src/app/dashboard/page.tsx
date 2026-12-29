@@ -10,6 +10,7 @@ import {
   CreditCard,
   FlaskConical,
   LayoutDashboard,
+  RefreshCw,
   ShieldAlert,
   TrendingUp,
   Users,
@@ -147,6 +148,9 @@ export default function DashboardPage() {
   const [adminData, setAdminData] = useState<AdminDashboard | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [resultDrafts, setResultDrafts] = useState<Record<string, string>>({});
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -277,13 +281,26 @@ export default function DashboardPage() {
     },
   };
 
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    setFeedback(null);
+    await loadData();
+    setRefreshing(false);
+  };
+
   const handleCancelAppointment = async (appt: AppointmentItem) => {
+    const reason = window.prompt(
+      `Reason for cancelling ${appt.appointmentCode}:`,
+      "Schedule change requested",
+    );
+    if (!reason || reason.trim().length < 3) return;
+    setBusyId(appt.id);
     setFeedback(null);
     try {
       await apiFetch(`/api/appointments/${appt.id}/cancel`, {
         method: "POST",
         body: JSON.stringify({
-          reason: "Cancelled via CareFlow workspace",
+          reason: reason.trim(),
           version: appt.version,
           releaseSlot: true,
         }),
@@ -292,11 +309,14 @@ export default function DashboardPage() {
       await loadData();
     } catch (err) {
       setFeedback({ type: "error", text: err instanceof Error ? err.message : "Cancel failed" });
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleOrderLab = async (diagnosticTestId: string) => {
     if (!branches[0]) return;
+    setBusyId(diagnosticTestId);
     setFeedback(null);
     try {
       await apiFetch("/api/lab/orders", {
@@ -307,10 +327,21 @@ export default function DashboardPage() {
       await loadData();
     } catch (err) {
       setFeedback({ type: "error", text: err instanceof Error ? err.message : "Order failed" });
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleAdvanceLab = async (order: LabOrderItem, nextStatus: string) => {
+    const summary = resultDrafts[order.id]?.trim();
+    if (nextStatus === "PENDING_APPROVAL" && !summary) {
+      setFeedback({
+        type: "error",
+        text: "Please enter a result summary before submitting for Doctor approval.",
+      });
+      return;
+    }
+    setBusyId(order.id);
     setFeedback(null);
     try {
       await apiFetch(`/api/lab/orders/${order.id}/status`, {
@@ -318,8 +349,7 @@ export default function DashboardPage() {
         body: JSON.stringify({
           status: nextStatus,
           version: order.version,
-          resultSummary:
-            nextStatus === "PENDING_APPROVAL" ? "Values within normal reference range" : undefined,
+          resultSummary: summary || undefined,
         }),
       });
       setFeedback({ type: "ok", text: `${order.orderCode} moved to ${nextStatus}.` });
@@ -329,29 +359,67 @@ export default function DashboardPage() {
         type: "error",
         text: err instanceof Error ? err.message : "Transition failed",
       });
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handlePayInvoice = async (inv: InvoiceItem, amount: number) => {
+  const handlePayInvoice = async (
+    inv: InvoiceItem,
+    amount: number,
+    type: "PAYMENT" | "REFUND" = "PAYMENT",
+  ) => {
+    setBusyId(inv.id);
     setFeedback(null);
     try {
       await apiFetch(`/api/billing/invoices/${inv.id}/payments`, {
         method: "POST",
-        body: JSON.stringify({ amount, method: "CARD", type: "PAYMENT", version: inv.version }),
+        body: JSON.stringify({
+          amount,
+          method: type === "REFUND" ? "SIMULATED" : "CARD",
+          type,
+          note: type === "REFUND" ? "Refund issued via workspace" : undefined,
+          version: inv.version,
+        }),
       });
       setFeedback({
         type: "ok",
-        text: `Recorded ${formatCurrency(amount)} for ${inv.invoiceNumber}.`,
+        text: `${type === "REFUND" ? "Refunded" : "Recorded"} ${formatCurrency(amount)} for ${inv.invoiceNumber}.`,
       });
       await loadData();
     } catch (err) {
-      setFeedback({ type: "error", text: err instanceof Error ? err.message : "Payment failed" });
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Transaction failed",
+      });
+    } finally {
+      setBusyId(null);
     }
   };
 
   const handleMarkRead = async (id: string) => {
-    await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
-    await loadData();
+    setBusyId(id);
+    try {
+      await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    const unread = notifications.filter((n) => !n.readAt);
+    if (unread.length === 0) return;
+    setBusyId("all-read");
+    try {
+      await Promise.all(
+        unread.map((n) => apiFetch(`/api/notifications/${n.id}/read`, { method: "PATCH" })),
+      );
+      setFeedback({ type: "ok", text: `Marked ${unread.length} notifications as read.` });
+      await loadData();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -417,11 +485,28 @@ export default function DashboardPage() {
             <h1 className="text-2xl font-semibold tracking-tight">{tabMeta[tab].title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{tabMeta[tab].description}</p>
           </div>
-          {tab === "appointments" && (
-            <Link href="/doctors">
-              <Button size="sm">Book Appointment</Button>
-            </Link>
-          )}
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="gap-1.5"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin")} />
+              Refresh
+            </Button>
+            {tab === "appointments" && (
+              <Link href="/doctors">
+                <Button size="sm">Book Appointment</Button>
+              </Link>
+            )}
+            {tab === "notifications" && unreadCount > 0 && (
+              <Button size="sm" onClick={handleMarkAllRead} disabled={busyId === "all-read"}>
+                Mark all read
+              </Button>
+            )}
+          </div>
         </div>
 
         {feedback && (
@@ -653,9 +738,29 @@ export default function DashboardPage() {
                           </p>
                         </div>
                         {canAdvance && next && (
-                          <Button size="sm" onClick={() => handleAdvanceLab(order, next)}>
-                            {next === "PUBLISHED" ? "Approve & Publish" : `Move to ${next}`}
-                          </Button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {next === "PENDING_APPROVAL" && (
+                              <input
+                                type="text"
+                                placeholder="Enter result summary..."
+                                value={resultDrafts[order.id] ?? ""}
+                                onChange={(e) =>
+                                  setResultDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.value,
+                                  }))
+                                }
+                                className="h-9 rounded-md border border-border bg-white px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              />
+                            )}
+                            <Button
+                              size="sm"
+                              disabled={busyId === order.id}
+                              onClick={() => handleAdvanceLab(order, next)}
+                            >
+                              {next === "PUBLISHED" ? "Approve & Publish" : `Move to ${next}`}
+                            </Button>
+                          </div>
                         )}
                       </div>
 
@@ -733,18 +838,48 @@ export default function DashboardPage() {
                       </div>
                     </div>
 
-                    {["ADMIN", "RECEPTIONIST"].includes(user.role) && inv.balanceDue > 0 && (
-                      <div className="flex shrink-0 gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handlePayInvoice(inv, Math.ceil(inv.balanceDue / 2))}
-                        >
-                          Pay 50%
-                        </Button>
-                        <Button size="sm" onClick={() => handlePayInvoice(inv, inv.balanceDue)}>
-                          Settle Due
-                        </Button>
+                    {["ADMIN", "RECEPTIONIST"].includes(user.role) && (
+                      <div className="flex shrink-0 flex-wrap gap-2">
+                        {inv.balanceDue > 0 && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busyId === inv.id}
+                              onClick={() =>
+                                handlePayInvoice(inv, Math.ceil(inv.balanceDue / 2), "PAYMENT")
+                              }
+                            >
+                              Pay 50%
+                            </Button>
+                            <Button
+                              size="sm"
+                              disabled={busyId === inv.id}
+                              onClick={() => handlePayInvoice(inv, inv.balanceDue, "PAYMENT")}
+                            >
+                              Settle Due
+                            </Button>
+                          </>
+                        )}
+                        {inv.paidAmount > 0 && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busyId === inv.id}
+                            onClick={() => {
+                              const amt = Number(
+                                window.prompt(
+                                  `Refund amount (max ${inv.paidAmount}):`,
+                                  String(Math.min(100, inv.paidAmount)),
+                                ),
+                              );
+                              if (!Number.isFinite(amt) || amt <= 0) return;
+                              void handlePayInvoice(inv, amt, "REFUND");
+                            }}
+                          >
+                            Refund
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>

@@ -13,6 +13,8 @@ export const listInvoices = async (user: AuthenticatedUser) => {
     where.patientId = patient.id;
   } else if (user.role === "RECEPTIONIST" && user.branchId) {
     where.branchId = user.branchId;
+  } else if (!["ADMIN", "RECEPTIONIST"].includes(user.role)) {
+    return [];
   }
 
   const invoices = await prisma.invoice.findMany({
