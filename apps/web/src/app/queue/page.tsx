@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Radio, Users, Clock, CalendarDays } from "lucide-react";
+import { Clock, Radio, Users } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch, getApiUrl } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 interface QueueEntry {
   id: string;
@@ -75,140 +76,152 @@ export default function QueuePage() {
     }
   };
 
-  const nowServing = board?.entries.find(
-    (e) => e.status === "CALLED" || e.status === "IN_CONSULTATION",
-  );
+  const nowServing = board?.entries.find((e) => e.status === "IN_CONSULTATION");
+  const calledNext = board?.entries.find((e) => e.status === "CALLED");
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">Live Queue Board</h1>
-          <p className="text-muted-foreground">
-            Server-Sent Events (SSE) — updates instantaneously with zero manual refresh.
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Live Queue Monitor</h1>
+          <p className="text-sm text-muted-foreground">
+            Real-time clinic display synchronized via Server-Sent Events (SSE).
           </p>
         </div>
 
         <Badge variant={connected ? "success" : "warning"} className="gap-2 px-3 py-1.5">
           <span
-            className={`h-2 w-2 rounded-full ${
-              connected ? "animate-pulse bg-emerald-500" : "bg-amber-500"
-            }`}
+            className={cn(
+              "h-2 w-2 rounded-full",
+              connected ? "animate-pulse bg-emerald-500" : "bg-amber-500",
+            )}
           />
-          {connected ? "LIVE STREAM" : "RECONNECTING"}
+          {connected ? "LIVE CONNECTED" : "RECONNECTING"}
         </Badge>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}
         </div>
       )}
 
-      {nowServing && (
-        <Card className="border-primary/30 bg-gradient-to-r from-teal-50 via-white to-sky-50">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 py-5">
-            <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-2xl font-bold text-primary-foreground shadow-sm">
-                #{nowServing.serialNumber}
-              </div>
-              <div>
-                <p className="text-xs font-semibold tracking-wider text-primary uppercase">
-                  Now Serving
-                </p>
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Waiting-room Monitor Panel */}
+        <div className="space-y-4 lg:col-span-5">
+          <div className="rounded-2xl bg-gradient-to-br from-slate-900 via-teal-950 to-slate-900 p-6 text-white shadow-lg">
+            <div className="flex items-center justify-between text-xs font-medium tracking-wider text-teal-200 uppercase">
+              <span>Now In Consultation</span>
+              <span>{board?.date ?? "Today"}</span>
+            </div>
+
+            {nowServing ? (
+              <div className="mt-6 space-y-2">
+                <div className="text-6xl font-bold tracking-tight tabular-nums">
+                  #{nowServing.serialNumber}
+                </div>
                 <p className="text-xl font-semibold">{nowServing.appointment.patient.fullName}</p>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-teal-100/80">
                   {nowServing.doctor.fullName} · {nowServing.branch.name}
                 </p>
               </div>
-            </div>
-            <Badge variant={STATUS_BADGE[nowServing.status] ?? "info"} className="px-3 py-1">
-              {nowServing.status}
-            </Badge>
-          </CardContent>
-        </Card>
-      )}
+            ) : (
+              <div className="py-10 text-center text-teal-100/70">
+                <p className="text-lg font-medium">No active consultation</p>
+              </div>
+            )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardDescription>Queue Date</CardDescription>
-            <CalendarDays className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold">{board?.date ?? "—"}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardDescription>Total Today</CardDescription>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold">{board?.total ?? 0}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardDescription>Waiting Now</CardDescription>
-            <Clock className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-semibold text-primary">{board?.waitingCount ?? 0}</p>
-          </CardContent>
-        </Card>
-      </div>
+            {calledNext && (
+              <div className="mt-6 flex items-center justify-between rounded-xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-xs">
+                <div>
+                  <p className="text-[10px] font-semibold tracking-wider text-amber-300 uppercase">
+                    Called Next
+                  </p>
+                  <p className="text-sm font-medium">{calledNext.appointment.patient.fullName}</p>
+                </div>
+                <span className="text-2xl font-bold tabular-nums">#{calledNext.serialNumber}</span>
+              </div>
+            )}
+          </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Queue Entries</CardTitle>
-          <CardDescription>
-            {canManage
-              ? "Advance patients through CALLED → IN_CONSULTATION → COMPLETED."
-              : "Patients automatically see their turn and estimated wait time here."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {!board || board.entries.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-12 text-center">
-              <Radio className="mb-3 h-8 w-8 text-muted-foreground/60" />
-              <p className="font-medium">Queue is currently empty</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Book an appointment from Doctors to watch serial updates appear live here.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {board.entries.map((entry) => (
+          <div className="grid grid-cols-2 gap-4">
+            <Card className="shadow-xs">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Total Today</span>
+                  <Users className="h-4 w-4" />
+                </div>
+                <p className="mt-1.5 text-2xl font-semibold tabular-nums">{board?.total ?? 0}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-primary/30 bg-teal-50/40 shadow-xs">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span>Waiting</span>
+                  <Clock className="h-4 w-4 text-primary" />
+                </div>
+                <p className="mt-1.5 text-2xl font-semibold text-primary tabular-nums">
+                  {board?.waitingCount ?? 0}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+
+        {/* Upcoming Queue Table */}
+        <Card className="overflow-hidden shadow-xs lg:col-span-7">
+          <CardHeader className="border-b border-border/60 bg-slate-50/60 pb-4">
+            <CardTitle className="text-base">Queue Lineup</CardTitle>
+            <CardDescription>
+              {canManage
+                ? "Click actions below to call, start, complete, or skip patients live."
+                : "Automatic estimated wait time calculated from each doctor's average consult time."}
+            </CardDescription>
+          </CardHeader>
+          <div className="divide-y divide-border/60 bg-white">
+            {!board || board.entries.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-14 text-center">
+                <Radio className="mb-3 h-8 w-8 text-muted-foreground/50" />
+                <p className="font-medium">No patients in today&apos;s queue</p>
+              </div>
+            ) : (
+              board.entries.map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-white p-4 transition-colors hover:border-primary/30 sm:flex-row sm:items-center"
+                  className={cn(
+                    "flex flex-col justify-between gap-3 px-5 py-4 transition-colors hover:bg-muted/20 sm:flex-row sm:items-center",
+                    entry.status === "IN_CONSULTATION" && "bg-teal-50/40",
+                    entry.status === "CALLED" && "bg-amber-50/40",
+                  )}
                 >
-                  <div className="flex items-center gap-4">
-                    <div
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-base font-bold ${
-                        entry.status === "CALLED" || entry.status === "IN_CONSULTATION"
+                  <div className="flex items-center gap-3.5">
+                    <span
+                      className={cn(
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-bold tabular-nums",
+                        entry.status === "IN_CONSULTATION"
                           ? "bg-primary text-primary-foreground"
-                          : "bg-secondary text-secondary-foreground"
-                      }`}
+                          : entry.status === "CALLED"
+                            ? "bg-amber-500 text-white"
+                            : "bg-secondary text-secondary-foreground",
+                      )}
                     >
                       #{entry.serialNumber}
-                    </div>
+                    </span>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium">{entry.appointment.patient.fullName}</p>
+                        <span className="text-sm font-semibold">
+                          {entry.appointment.patient.fullName}
+                        </span>
                         <Badge variant={STATUS_BADGE[entry.status] ?? "secondary"}>
                           {entry.status}
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {entry.doctor.fullName} ({entry.doctor.specialty}) · {entry.branch.name}
+                        {entry.doctor.fullName} · {entry.branch.code}
+                        {entry.status === "WAITING"
+                          ? ` · ${entry.patientsAhead} ahead (~${entry.estimatedWaitMinutes}m wait)`
+                          : ""}
                       </p>
-                      {entry.status === "WAITING" && (
-                        <p className="mt-1 text-xs font-medium text-primary">
-                          {entry.patientsAhead} ahead · Est. wait ~{entry.estimatedWaitMinutes} min
-                        </p>
-                      )}
                     </div>
                   </div>
 
@@ -216,12 +229,12 @@ export default function QueuePage() {
                     <div className="flex flex-wrap gap-2">
                       {entry.status === "WAITING" && (
                         <Button size="sm" onClick={() => updateStatus(entry, "CALLED")}>
-                          Call Next
+                          Call
                         </Button>
                       )}
                       {entry.status === "CALLED" && (
                         <Button size="sm" onClick={() => updateStatus(entry, "IN_CONSULTATION")}>
-                          Start Visit
+                          Start
                         </Button>
                       )}
                       {entry.status === "IN_CONSULTATION" && (
@@ -239,11 +252,11 @@ export default function QueuePage() {
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              ))
+            )}
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

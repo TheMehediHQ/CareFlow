@@ -1,46 +1,52 @@
 # CareFlow
 
-Production-ready TypeScript monorepo foundation for the **CareFlow** healthcare management platform.
+Production-ready TypeScript monorepo for the **CareFlow** multi-branch healthcare & diagnostic center platform.
+
+## Highlights
+
+- **Double-Booking-Free Scheduling:** Atomic PostgreSQL conditional slot claim + `@unique` `slotId` constraint inside a single transaction (verified by 5-way concurrent test).
+- **Real-Time Queue Monitor (SSE):** Server-Sent Events (`/api/queue/stream`) push live serial numbers, patients ahead, and ETA with zero polling.
+- **Diagnostic Lab State Machine:** Strict `ORDERED → SAMPLE_COLLECTED → PROCESSING → PENDING_APPROVAL → PUBLISHED` workflow with segregation of duties (`DOCTOR`/`ADMIN` approval required).
+- **Atomic Billing & Payments:** Server-side balances supporting partial payments, full settlement, refunds, and overpayment guards.
+- **Unified Multi-Branch Identity:** Single `Patient` profile shared across branches (`DHN`, `UTR`, `BNI`).
+- **Optimistic Locking & Auditability:** `version` checks prevent silent overwrites (`409 VERSION_CONFLICT`), and immutable `AuditLog` entries record sensitive actions.
+- **OpenAPI / Swagger UI:** Interactive API docs served at `GET /api/docs` (spec at `GET /api/docs.json`).
 
 ## Tech Stack
 
 - **Monorepo:** Turborepo + Bun workspaces
-- **Frontend:** Next.js (App Router) + Tailwind CSS v4 + shadcn/ui
+- **Frontend:** Next.js 15 (App Router) + Tailwind CSS v4 + shadcn/ui + Inter font
 - **Backend:** Node.js + Express.js + TypeScript
-- **Database:** PostgreSQL + Prisma ORM
-- **Validation:** Zod (shared schemas and types)
-- **Tooling:** Strict TypeScript, ESLint (flat config), Prettier, Vitest
+- **Database:** PostgreSQL + Prisma ORM v6
+- **Validation:** Zod (shared schemas in `packages/shared`)
+- **Testing & Tooling:** Vitest, Supertest, ESLint (flat config), Prettier, strict TypeScript
+
+## Documentation
+
+| Document                                     | Description                                                  |
+| -------------------------------------------- | ------------------------------------------------------------ |
+| [PRODUCT.md](./PRODUCT.md)                   | Business scenario, challenges, and submission checklist      |
+| [DEMO_CREDENTIALS.md](./DEMO_CREDENTIALS.md) | Fictional demo login accounts for every role                 |
+| [docs/ERD.md](./docs/ERD.md)                 | Mermaid Entity Relationship Diagram of the PostgreSQL schema |
+| [SUBMISSION.md](./SUBMISSION.md)             | Full writeup ready to copy into Google Docs                  |
+| `/api/docs`                                  | Live Swagger UI API documentation                            |
 
 ## Project Structure
 
 ```text
 CareFlow/
 ├── apps/
-│   ├── web/              # Next.js frontend (App Router, Tailwind CSS, shadcn/ui)
-│   └── api/              # Express.js backend (modular architecture + Prisma)
-│       ├── prisma/       # Prisma schema (PostgreSQL)
-│       └── src/
-│           ├── routes/
-│           ├── controllers/
-│           ├── services/
-│           ├── middlewares/
-│           └── lib/
+│   ├── web/              # Next.js frontend (/, /login, /doctors, /queue, /dashboard)
+│   └── api/              # Express.js backend (modular routes/controllers/services/middlewares/lib)
+│       └── prisma/       # PostgreSQL schema & idempotent rich seed script
 ├── packages/
 │   ├── shared/           # Shared Zod schemas and TypeScript types
-│   └── config/           # Shared TypeScript and ESLint configurations
-├── package.json          # Root workspaces and Turborepo scripts
-├── turbo.json            # Turborepo task pipeline
-├── bun.lock              # Bun lockfile
-├── .prettierrc.json      # Shared Prettier configuration
-├── .gitignore
-└── README.md
+│   └── config/           # Shared TypeScript and ESLint flat configs
+├── docs/ERD.md           # Database Entity Relationship Diagram
+├── DEMO_CREDENTIALS.md   # Demo accounts for evaluation
+├── PRODUCT.md            # Product brief & requirements
+└── SUBMISSION.md         # Submission explanation document
 ```
-
-## Prerequisites
-
-- [Bun](https://bun.sh) `>= 1.2`
-- Node.js `>= 20` (for running Next.js and Express production builds)
-- PostgreSQL `>= 14` (required when running database migrations or queries)
 
 ## Getting Started
 
@@ -52,28 +58,19 @@ CareFlow/
 
 2. **Configure environment variables:**
 
-   Copy the example files and update them with your local values:
-
    ```bash
    cp apps/api/.env.example apps/api/.env
    cp apps/web/.env.example apps/web/.env.local
    ```
 
-   - `apps/api/.env`: `NODE_ENV`, `PORT`, `CORS_ORIGIN`, `DATABASE_URL`
-   - `apps/web/.env.local`: `NEXT_PUBLIC_API_URL`
+   Update `DATABASE_URL` in `apps/api/.env` with your PostgreSQL connection string.
 
-   Never commit `.env` or `.env.local` files containing secrets.
-
-3. **Generate the Prisma client:**
+3. **Push schema & seed realistic fictional data:**
 
    ```bash
    bun --filter @careflow/api db:generate
-   ```
-
-   When you add models to `apps/api/prisma/schema.prisma` and have PostgreSQL running:
-
-   ```bash
-   bun --filter @careflow/api db:migrate
+   bun --filter @careflow/api db:push
+   bun --filter @careflow/api db:seed
    ```
 
 4. **Run the development servers:**
@@ -84,42 +81,20 @@ CareFlow/
 
    - Web app: `http://localhost:3000`
    - API server: `http://localhost:4000`
+   - Swagger UI: `http://localhost:4000/api/docs`
    - Health check: `GET http://localhost:4000/api/health`
 
-## Available Scripts
+## Verification & Scripts
 
-Run these from the repository root:
+| Command                | Description                                           |
+| ---------------------- | ----------------------------------------------------- |
+| `bun run dev`          | Start web, API, and shared package in watch mode      |
+| `bun run build`        | Production build across all workspaces via Turborepo  |
+| `bun run typecheck`    | Strict TypeScript check (`tsc --noEmit`)              |
+| `bun run lint`         | ESLint across all workspaces                          |
+| `bun run test`         | Run unit & live PostgreSQL integration tests (Vitest) |
+| `bun run format`       | Format codebase with Prettier                         |
+| `bun run format:check` | Verify Prettier formatting                            |
+| `bun run clean`        | Remove build outputs and `node_modules`               |
 
-| Command                | Description                                               |
-| ---------------------- | --------------------------------------------------------- |
-| `bun run dev`          | Start all apps and packages in development/watch mode     |
-| `bun run build`        | Build packages and apps in dependency order via Turborepo |
-| `bun run lint`         | Run ESLint across all workspaces                          |
-| `bun run typecheck`    | Run strict TypeScript typechecking (`tsc --noEmit`)       |
-| `bun run test`         | Run unit and integration tests with Vitest                |
-| `bun run format`       | Format files with Prettier                                |
-| `bun run format:check` | Check formatting with Prettier                            |
-| `bun run clean`        | Remove build artifacts and `node_modules`                 |
-
-## Adding shadcn/ui Components
-
-From `apps/web`:
-
-```bash
-cd apps/web
-bunx shadcn@latest add card dialog input
-```
-
-## API Architecture
-
-The Express API uses a layered modular structure:
-
-- `routes/` — HTTP route definitions and middleware composition
-- `controllers/` — Request/response handling (no business logic)
-- `services/` — Application and domain logic
-- `middlewares/` — Centralized error handling, 404 handler, and Zod request validation
-- `lib/` — Environment validation, Prisma client singleton, and `AppError`
-
-## Demo Credentials
-
-After running `bun --filter @careflow/api db:seed`, see [DEMO_CREDENTIALS.md](./DEMO_CREDENTIALS.md) for fictional demo login accounts across all roles.
+> **Note:** All patient records, medical data, and diagnostic reports in this repository are **100% fictional**.
