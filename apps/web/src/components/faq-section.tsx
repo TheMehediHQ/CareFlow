@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, HelpCircle, Minus, Plus } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -39,13 +38,12 @@ export function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <section className="grid gap-8 rounded-3xl border border-border bg-white p-7 shadow-xs sm:p-10 lg:grid-cols-12">
+    <section className="grid gap-10 py-6 lg:grid-cols-12">
       {/* Left Intro Column */}
       <div className="space-y-4 lg:col-span-4">
-        <Badge variant="outline" className="gap-1.5 px-3 py-1 text-xs">
-          <HelpCircle className="h-3.5 w-3.5 text-primary" />
+        <p className="text-xs font-semibold tracking-wider text-primary uppercase">
           Support &amp; Safeguards
-        </Badge>
+        </p>
         <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           Frequently asked questions
         </h2>
@@ -53,7 +51,7 @@ export function FaqSection() {
           Clear answers on how CareFlow handles multi-branch identity, concurrency safety, real-time
           queue visibility, and diagnostic report approval.
         </p>
-        <div className="pt-2">
+        <div className="pt-1">
           <Link href="/doctors">
             <Button variant="outline" size="sm" className="gap-1.5">
               Browse Doctors
@@ -63,38 +61,32 @@ export function FaqSection() {
         </div>
       </div>
 
-      {/* Right Accordion Column */}
-      <div className="space-y-3 lg:col-span-8">
+      {/* Right Borderless Accordion */}
+      <div className="divide-y divide-border/70 lg:col-span-8">
         {FAQS.map((item, idx) => {
           const isOpen = openIndex === idx;
           return (
-            <div
-              key={item.q}
-              className={cn(
-                "overflow-hidden rounded-2xl border transition-all",
-                isOpen
-                  ? "border-primary/40 bg-teal-50/30 shadow-xs"
-                  : "border-border bg-white hover:border-border/80 hover:bg-muted/20",
-              )}
-            >
+            <div key={item.q} className="py-5 first:pt-0 last:pb-0">
               <button
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setOpenIndex(isOpen ? null : idx)}
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
+                className="group flex w-full items-start justify-between gap-4 text-left"
               >
                 <div className="space-y-1">
                   <span className="inline-block text-[10px] font-semibold tracking-wider text-primary uppercase">
                     {item.category}
                   </span>
-                  <p className="text-sm font-semibold text-foreground">{item.q}</p>
+                  <p className="text-[15px] font-semibold text-foreground transition-colors group-hover:text-primary">
+                    {item.q}
+                  </p>
                 </div>
                 <span
                   className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors",
+                    "mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors",
                     isOpen
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background text-muted-foreground",
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground group-hover:bg-muted",
                   )}
                 >
                   {isOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
@@ -102,9 +94,9 @@ export function FaqSection() {
               </button>
 
               {isOpen && (
-                <div className="border-t border-border/50 px-5 pt-3 pb-4">
-                  <p className="text-sm leading-relaxed text-muted-foreground">{item.a}</p>
-                </div>
+                <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                  {item.a}
+                </p>
               )}
             </div>
           );
