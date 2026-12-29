@@ -19,7 +19,6 @@ import {
 import { useAuth } from "@/components/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiFetch } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -173,7 +172,7 @@ export default function DashboardPage() {
       if (user.role === "ADMIN") {
         const [dash, logs] = await Promise.all([
           apiFetch<AdminDashboard>("/api/admin/dashboard"),
-          apiFetch<AuditLogItem[]>("/api/admin/audit-logs?limit=20"),
+          apiFetch<AuditLogItem[]>("/api/admin/audit-logs?limit=15"),
         ]);
         setAdminData(dash);
         setAuditLogs(logs);
@@ -198,15 +197,11 @@ export default function DashboardPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="h-72 animate-pulse rounded-2xl bg-muted/70 lg:col-span-3" />
+      <div className="grid gap-8 lg:grid-cols-12">
+        <div className="h-64 animate-pulse rounded-2xl bg-muted/60 lg:col-span-3" />
         <div className="space-y-4 lg:col-span-9">
-          <div className="grid gap-4 sm:grid-cols-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-24 animate-pulse rounded-xl bg-muted/70" />
-            ))}
-          </div>
-          <div className="h-80 animate-pulse rounded-2xl bg-muted/70" />
+          <div className="h-14 animate-pulse rounded-xl bg-muted/60" />
+          <div className="h-72 animate-pulse rounded-2xl bg-muted/60" />
         </div>
       </div>
     );
@@ -214,25 +209,22 @@ export default function DashboardPage() {
 
   if (!user) {
     return (
-      <Card className="mx-auto max-w-md border-border/80 shadow-sm">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-primary">
-            <LayoutDashboard className="h-6 w-6" />
-          </div>
-          <CardTitle className="text-xl">Sign in to Workspace</CardTitle>
-          <CardDescription>
-            Select a role (Admin, Doctor, Receptionist, Lab Tech, or Patient) to view live hospital
-            records.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex justify-center">
+      <div className="mx-auto max-w-md py-16 text-center">
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-primary">
+          <LayoutDashboard className="h-6 w-6" />
+        </div>
+        <h1 className="text-xl font-semibold tracking-tight">Sign in to Workspace</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Choose a demo role to manage appointments, lab reports, billing, or branch analytics.
+        </p>
+        <div className="mt-6">
           <Link href="/login">
             <Button size="lg" className="px-8">
-              Continue to Sign in
+              Sign in
             </Button>
           </Link>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     );
   }
 
@@ -249,11 +241,11 @@ export default function DashboardPage() {
     count?: number;
   }> = [
     ...(user.role === "ADMIN"
-      ? [{ id: "admin" as Tab, label: "Overview & Audit", icon: ShieldAlert }]
+      ? [{ id: "admin" as Tab, label: "Overview", icon: ShieldAlert }]
       : []),
     { id: "appointments", label: "Appointments", icon: CalendarCheck, count: appointments.length },
-    { id: "lab", label: "Diagnostics & Lab", icon: FlaskConical, count: labOrders.length },
-    { id: "billing", label: "Billing & Invoices", icon: CreditCard, count: invoices.length },
+    { id: "lab", label: "Diagnostics", icon: FlaskConical, count: labOrders.length },
+    { id: "billing", label: "Billing", icon: CreditCard, count: invoices.length },
     {
       id: "notifications",
       label: "Notifications",
@@ -261,6 +253,29 @@ export default function DashboardPage() {
       count: unreadCount > 0 ? unreadCount : undefined,
     },
   ];
+
+  const tabMeta: Record<Tab, { title: string; description: string }> = {
+    admin: {
+      title: "Operations Overview",
+      description: "Live branch performance and immutable audit trail.",
+    },
+    appointments: {
+      title: "Appointments",
+      description: "Role-scoped bookings with optimistic-locked cancellations.",
+    },
+    lab: {
+      title: "Diagnostics & Lab",
+      description: "5-stage sample pipeline with Doctor/Admin report approval.",
+    },
+    billing: {
+      title: "Billing & Invoices",
+      description: "Server-calculated balances with atomic payments and refunds.",
+    },
+    notifications: {
+      title: "Notifications",
+      description: "Alerts for bookings, queue calls, cancellations, and published reports.",
+    },
+  };
 
   const handleCancelAppointment = async (appt: AppointmentItem) => {
     setFeedback(null);
@@ -288,7 +303,7 @@ export default function DashboardPage() {
         method: "POST",
         body: JSON.stringify({ diagnosticTestId, branchId: user.branchId ?? branches[0].id }),
       });
-      setFeedback({ type: "ok", text: "Diagnostic order created and invoice generated." });
+      setFeedback({ type: "ok", text: "Lab order created and invoice generated." });
       await loadData();
     } catch (err) {
       setFeedback({ type: "error", text: err instanceof Error ? err.message : "Order failed" });
@@ -307,7 +322,7 @@ export default function DashboardPage() {
             nextStatus === "PENDING_APPROVAL" ? "Values within normal reference range" : undefined,
         }),
       });
-      setFeedback({ type: "ok", text: `${order.orderCode} transitioned to ${nextStatus}.` });
+      setFeedback({ type: "ok", text: `${order.orderCode} moved to ${nextStatus}.` });
       await loadData();
     } catch (err) {
       setFeedback({
@@ -322,16 +337,11 @@ export default function DashboardPage() {
     try {
       await apiFetch(`/api/billing/invoices/${inv.id}/payments`, {
         method: "POST",
-        body: JSON.stringify({
-          amount,
-          method: "CARD",
-          type: "PAYMENT",
-          version: inv.version,
-        }),
+        body: JSON.stringify({ amount, method: "CARD", type: "PAYMENT", version: inv.version }),
       });
       setFeedback({
         type: "ok",
-        text: `Payment of ${formatCurrency(amount)} recorded for ${inv.invoiceNumber}.`,
+        text: `Recorded ${formatCurrency(amount)} for ${inv.invoiceNumber}.`,
       });
       await loadData();
     } catch (err) {
@@ -345,15 +355,15 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-12">
-      {/* Left Workspace Sidebar */}
-      <aside className="rounded-2xl border border-border bg-white p-3 shadow-xs lg:sticky lg:top-24 lg:col-span-3">
-        <div className="mb-3 rounded-xl bg-gradient-to-br from-teal-700 to-teal-900 p-4 text-white">
-          <p className="text-[11px] font-medium tracking-wider text-teal-100 uppercase">
-            {user.role} Workspace
+    <div className="grid items-start gap-8 pb-8 lg:grid-cols-12">
+      {/* Minimal Left Rail */}
+      <aside className="space-y-5 lg:sticky lg:top-24 lg:col-span-3">
+        <div className="border-b border-border/70 pb-4">
+          <p className="text-[11px] font-semibold tracking-wider text-primary uppercase">
+            {user.role}
           </p>
           <p className="mt-1 truncate text-base font-semibold">{user.fullName}</p>
-          <p className="mt-0.5 truncate text-xs text-teal-100/90">
+          <p className="truncate text-xs text-muted-foreground">
             {user.patientCode ? `ID: ${user.patientCode}` : user.email}
           </p>
         </div>
@@ -368,10 +378,10 @@ export default function DashboardPage() {
                 type="button"
                 onClick={() => setTab(item.id)}
                 className={cn(
-                  "flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                  "flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   active
                     ? "bg-accent text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                 )}
               >
                 <span className="inline-flex items-center gap-2.5">
@@ -379,49 +389,52 @@ export default function DashboardPage() {
                   {item.label}
                 </span>
                 {item.count !== undefined && (
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] tabular-nums",
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {item.count}
-                  </span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{item.count}</span>
                 )}
               </button>
             );
           })}
         </nav>
 
-        <div className="mt-4 border-t border-border/70 pt-3">
-          <div className="flex items-center justify-between px-2 text-xs text-muted-foreground">
-            <span>Pending Labs</span>
-            <span className="font-semibold text-foreground tabular-nums">{pendingLabs}</span>
+        <div className="space-y-2 border-t border-border/70 pt-4 text-xs">
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>Pending labs</span>
+            <span className="font-medium text-foreground tabular-nums">{pendingLabs}</span>
           </div>
-          <div className="mt-1.5 flex items-center justify-between px-2 text-xs text-muted-foreground">
-            <span>Balance Due</span>
-            <span className="font-semibold text-foreground tabular-nums">
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>Balance due</span>
+            <span className="font-medium text-foreground tabular-nums">
               {formatCurrency(totalDue)}
             </span>
           </div>
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <section className="space-y-5 lg:col-span-9">
+      {/* Clean Main Panel */}
+      <section className="space-y-6 lg:col-span-9">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border/70 pb-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">{tabMeta[tab].title}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{tabMeta[tab].description}</p>
+          </div>
+          {tab === "appointments" && (
+            <Link href="/doctors">
+              <Button size="sm">Book Appointment</Button>
+            </Link>
+          )}
+        </div>
+
         {feedback && (
           <div
             className={cn(
-              "flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-xs",
+              "flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm",
               feedback.type === "ok"
                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                 : "border-red-200 bg-red-50 text-red-700",
             )}
           >
             <span className="inline-flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {feedback.type === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
               {feedback.text}
             </span>
             <button
@@ -436,101 +449,74 @@ export default function DashboardPage() {
 
         {/* ADMIN OVERVIEW */}
         {tab === "admin" && user.role === "ADMIN" && adminData && (
-          <div className="space-y-5">
+          <div className="space-y-8">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard
-                label="Unified Patients"
-                value={adminData.summary.totalPatients.toString()}
-                icon={Users}
-                hint="Across all branches"
-              />
-              <KpiCard
+              <Stat label="Patients" value={adminData.summary.totalPatients} icon={Users} />
+              <Stat
                 label="Active Queue"
-                value={adminData.summary.activeQueueCount.toString()}
+                value={adminData.summary.activeQueueCount}
                 icon={ClipboardList}
-                hint="Waiting or called"
               />
-              <KpiCard
-                label="Collected Revenue"
+              <Stat
+                label="Collected"
                 value={formatCurrency(adminData.summary.totalCollected)}
                 icon={TrendingUp}
-                hint={`of ${formatCurrency(adminData.summary.totalBilled)} billed`}
-                accent
               />
-              <KpiCard
-                label="Outstanding Balance"
+              <Stat
+                label="Outstanding"
                 value={formatCurrency(adminData.summary.totalOutstanding)}
                 icon={Wallet}
-                hint="Pending collection"
               />
             </div>
 
-            <Card className="overflow-hidden shadow-xs">
-              <CardHeader className="border-b border-border/60 bg-slate-50/60 pb-4">
-                <CardTitle className="text-base">Branch-Wise Performance</CardTitle>
-                <CardDescription>
-                  Live operational &amp; financial aggregation directly from PostgreSQL.
-                </CardDescription>
-              </CardHeader>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-muted/30 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                    <tr>
-                      <th className="px-6 py-3">Branch</th>
-                      <th className="px-4 py-3 text-right">Appointments</th>
-                      <th className="px-4 py-3 text-right">Pending Labs</th>
-                      <th className="px-4 py-3 text-right">Published</th>
-                      <th className="px-4 py-3 text-right">Collected</th>
-                      <th className="px-6 py-3 text-right">Outstanding</th>
+            <div className="overflow-x-auto rounded-2xl border border-border/80 bg-white">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border/70 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  <tr>
+                    <th className="px-5 py-3">Branch</th>
+                    <th className="px-4 py-3 text-right">Appointments</th>
+                    <th className="px-4 py-3 text-right">Pending</th>
+                    <th className="px-4 py-3 text-right">Published</th>
+                    <th className="px-4 py-3 text-right">Collected</th>
+                    <th className="px-5 py-3 text-right">Due</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {adminData.branchPerformance.map((row) => (
+                    <tr key={row.branch.id} className="hover:bg-muted/20">
+                      <td className="px-5 py-3.5 font-medium">{row.branch.name}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums">{row.appointments}</td>
+                      <td className="px-4 py-3.5 text-right tabular-nums">
+                        {row.pendingLabOrders}
+                      </td>
+                      <td className="px-4 py-3.5 text-right tabular-nums">
+                        {row.publishedLabOrders}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-medium text-emerald-700 tabular-nums">
+                        {formatCurrency(row.collectedAmount)}
+                      </td>
+                      <td className="px-5 py-3.5 text-right tabular-nums">
+                        {formatCurrency(row.outstandingBalance)}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60 bg-white">
-                    {adminData.branchPerformance.map((row) => (
-                      <tr key={row.branch.id} className="transition-colors hover:bg-muted/30">
-                        <td className="px-6 py-3.5">
-                          <p className="font-medium">{row.branch.name}</p>
-                          <p className="text-xs text-muted-foreground">{row.branch.code}</p>
-                        </td>
-                        <td className="px-4 py-3.5 text-right tabular-nums">{row.appointments}</td>
-                        <td className="px-4 py-3.5 text-right tabular-nums">
-                          {row.pendingLabOrders}
-                        </td>
-                        <td className="px-4 py-3.5 text-right tabular-nums">
-                          {row.publishedLabOrders}
-                        </td>
-                        <td className="px-4 py-3.5 text-right font-medium text-emerald-700 tabular-nums">
-                          {formatCurrency(row.collectedAmount)}
-                        </td>
-                        <td className="px-6 py-3.5 text-right font-medium tabular-nums">
-                          {formatCurrency(row.outstandingBalance)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-            <Card className="overflow-hidden shadow-xs">
-              <CardHeader className="border-b border-border/60 bg-slate-50/60 pb-4">
-                <CardTitle className="text-base">Immutable Audit Trail</CardTitle>
-                <CardDescription>
-                  Complete accountability log of sensitive mutations across every branch.
-                </CardDescription>
-              </CardHeader>
-              <div className="divide-y divide-border/60 bg-white">
+            <div className="space-y-3">
+              <h2 className="text-sm font-semibold">Recent Audit Trail</h2>
+              <div className="divide-y divide-border/60 border-y border-border/60">
                 {auditLogs.map((log) => (
                   <div
                     key={log.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 text-xs hover:bg-muted/20"
+                    className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {log.action}
-                      </Badge>
-                      <span className="font-medium text-foreground">{log.entityType}</span>
+                      <span className="font-mono font-medium text-foreground">{log.action}</span>
                       <span className="text-muted-foreground">
-                        by {log.actor ? `${log.actor.fullName} (${log.actor.role})` : "System"}
+                        {log.entityType} ·{" "}
+                        {log.actor ? `${log.actor.fullName} (${log.actor.role})` : "System"}
                       </span>
                     </div>
                     <span className="text-muted-foreground tabular-nums">
@@ -539,361 +525,283 @@ export default function DashboardPage() {
                   </div>
                 ))}
               </div>
-            </Card>
+            </div>
           </div>
         )}
 
         {/* APPOINTMENTS */}
         {tab === "appointments" && (
-          <Card className="overflow-hidden shadow-xs">
-            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-slate-50/60 pb-4">
-              <div>
-                <CardTitle className="text-base">Appointments</CardTitle>
-                <CardDescription>
-                  Role-scoped schedule with optimistic locking on cancellations.
-                </CardDescription>
-              </div>
-              <Link href="/doctors">
-                <Button size="sm">Book Appointment</Button>
-              </Link>
-            </CardHeader>
-            <div className="overflow-x-auto bg-white">
-              {appointments.length === 0 ? (
-                <div className="p-10 text-center text-sm text-muted-foreground">
-                  No appointments scheduled yet.
-                </div>
-              ) : (
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-border bg-muted/30 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                    <tr>
-                      <th className="px-6 py-3">Code / Serial</th>
-                      <th className="px-4 py-3">Patient</th>
-                      <th className="px-4 py-3">Doctor &amp; Branch</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-6 py-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60">
-                    {appointments.map((appt) => (
-                      <tr key={appt.id} className="hover:bg-muted/25">
-                        <td className="px-6 py-3.5">
-                          <p className="font-mono text-xs font-medium">{appt.appointmentCode}</p>
-                          {appt.queueEntry && (
-                            <p className="text-xs font-semibold text-primary">
-                              Serial #{appt.queueEntry.serialNumber}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-medium">{appt.patient.fullName}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {appt.patient.patientCode}
+          <div className="overflow-x-auto rounded-2xl border border-border/80 bg-white">
+            {appointments.length === 0 ? (
+              <p className="py-14 text-center text-sm text-muted-foreground">
+                No appointments scheduled yet.
+              </p>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-border/70 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                  <tr>
+                    <th className="px-5 py-3">Reference</th>
+                    <th className="px-4 py-3">Patient</th>
+                    <th className="px-4 py-3">Doctor &amp; Time</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {appointments.map((appt) => (
+                    <tr key={appt.id} className="hover:bg-muted/20">
+                      <td className="px-5 py-3.5">
+                        <p className="font-mono text-xs">{appt.appointmentCode}</p>
+                        {appt.queueEntry && (
+                          <p className="text-xs font-semibold text-primary">
+                            Serial #{appt.queueEntry.serialNumber}
                           </p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-medium">{appt.doctor.user.fullName}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {appt.branch.code} · {new Date(appt.slot.startTime).toLocaleString()}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <Badge
-                            variant={
-                              appt.status === "CANCELLED"
-                                ? "danger"
-                                : appt.status === "COMPLETED"
-                                  ? "success"
-                                  : "info"
-                            }
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-medium">{appt.patient.fullName}</p>
+                        <p className="text-xs text-muted-foreground">{appt.patient.patientCode}</p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-medium">{appt.doctor.user.fullName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {appt.branch.code} · {new Date(appt.slot.startTime).toLocaleString()}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Badge
+                          variant={
+                            appt.status === "CANCELLED"
+                              ? "danger"
+                              : appt.status === "COMPLETED"
+                                ? "success"
+                                : "info"
+                          }
+                        >
+                          {appt.status}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        {appt.status !== "CANCELLED" && appt.status !== "COMPLETED" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleCancelAppointment(appt)}
                           >
-                            {appt.status}
-                          </Badge>
-                        </td>
-                        <td className="px-6 py-3.5 text-right">
-                          {appt.status !== "CANCELLED" && appt.status !== "COMPLETED" && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleCancelAppointment(appt)}
-                            >
-                              Cancel
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </Card>
+                            Cancel
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         )}
 
         {/* LAB ORDERS */}
         {tab === "lab" && (
-          <div className="space-y-5">
+          <div className="space-y-6">
             {user.role === "PATIENT" && (
-              <Card className="shadow-xs">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Order Diagnostic Test</CardTitle>
-                  <CardDescription>
-                    Creates a tracked sample barcode and linked invoice atomically.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="grid gap-2 sm:grid-cols-2 md:grid-cols-3">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Quick Order Test
+                </p>
+                <div className="flex flex-wrap gap-2">
                   {tests.map((t) => (
                     <button
                       key={t.id}
                       type="button"
                       onClick={() => handleOrderLab(t.id)}
-                      className="flex items-center justify-between rounded-xl border border-border bg-white px-3.5 py-2.5 text-left text-sm transition-colors hover:border-primary/40 hover:bg-accent/40"
+                      className="rounded-full border border-border bg-white px-3.5 py-1.5 text-xs font-medium transition-colors hover:border-primary hover:text-primary"
                     >
-                      <span className="truncate font-medium">{t.name}</span>
-                      <span className="ml-2 shrink-0 text-xs font-semibold text-primary tabular-nums">
-                        {formatCurrency(t.price)}
-                      </span>
+                      {t.name} · {formatCurrency(t.price)}
                     </button>
                   ))}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             )}
 
-            <Card className="overflow-hidden shadow-xs">
-              <CardHeader className="border-b border-border/60 bg-slate-50/60 pb-4">
-                <CardTitle className="text-base">Diagnostic Sample Pipeline</CardTitle>
-                <CardDescription>
-                  Segregation of duties: lab staff process samples; only doctors or admins can
-                  approve and publish.
-                </CardDescription>
-              </CardHeader>
-              <div className="divide-y divide-border/60 bg-white">
-                {labOrders.length === 0 ? (
-                  <p className="p-10 text-center text-sm text-muted-foreground">
-                    No lab orders yet.
-                  </p>
-                ) : (
-                  labOrders.map((order) => {
-                    const stepIndex = LAB_STEPS.indexOf(order.status as (typeof LAB_STEPS)[number]);
-                    const next = NEXT_LAB_STATUS[order.status];
-                    const canAdvance =
-                      next &&
-                      ((next === "PUBLISHED" && ["DOCTOR", "ADMIN"].includes(user.role)) ||
-                        (next !== "PUBLISHED" &&
-                          ["LAB_TECH", "DOCTOR", "ADMIN"].includes(user.role)));
+            <div className="divide-y divide-border/70 border-y border-border/70">
+              {labOrders.length === 0 ? (
+                <p className="py-14 text-center text-sm text-muted-foreground">
+                  No diagnostic orders yet.
+                </p>
+              ) : (
+                labOrders.map((order) => {
+                  const stepIndex = LAB_STEPS.indexOf(order.status as (typeof LAB_STEPS)[number]);
+                  const next = NEXT_LAB_STATUS[order.status];
+                  const canAdvance =
+                    next &&
+                    ((next === "PUBLISHED" && ["DOCTOR", "ADMIN"].includes(user.role)) ||
+                      (next !== "PUBLISHED" &&
+                        ["LAB_TECH", "DOCTOR", "ADMIN"].includes(user.role)));
 
-                    return (
-                      <div key={order.id} className="space-y-3 p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold">{order.diagnosticTest.name}</span>
-                              <Badge variant={order.status === "PUBLISHED" ? "success" : "warning"}>
-                                {order.status}
-                              </Badge>
-                            </div>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {order.orderCode} · Barcode: {order.sampleBarcode ?? "—"} ·{" "}
-                              {order.patient.fullName} · {order.branch.name}
-                            </p>
+                  return (
+                    <div key={order.id} className="space-y-3 py-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{order.diagnosticTest.name}</span>
+                            <Badge variant={order.status === "PUBLISHED" ? "success" : "warning"}>
+                              {order.status}
+                            </Badge>
                           </div>
-                          {canAdvance && next && (
-                            <Button size="sm" onClick={() => handleAdvanceLab(order, next)}>
-                              {next === "PUBLISHED" ? "Approve & Publish" : `Advance → ${next}`}
-                            </Button>
-                          )}
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {order.orderCode} · {order.patient.fullName} · {order.branch.name}
+                          </p>
                         </div>
-
-                        {/* 5-Stage Progress Bar */}
-                        <div className="grid grid-cols-5 gap-1.5">
-                          {LAB_STEPS.map((step, idx) => (
-                            <div key={step} className="space-y-1">
-                              <div
-                                className={cn(
-                                  "h-1.5 rounded-full transition-colors",
-                                  idx <= stepIndex ? "bg-primary" : "bg-muted",
-                                )}
-                              />
-                              <p className="hidden truncate text-[9px] font-medium text-muted-foreground uppercase sm:block">
-                                {step.replace("_", " ")}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-
-                        {order.resultSummary && (
-                          <div className="rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2 text-xs text-emerald-800">
-                            <span className="font-semibold">Result:</span> {order.resultSummary}
-                            {order.approvedBy && (
-                              <span className="ml-2 text-emerald-700">
-                                · Approved by {order.approvedBy.fullName}
-                              </span>
-                            )}
-                          </div>
+                        {canAdvance && next && (
+                          <Button size="sm" onClick={() => handleAdvanceLab(order, next)}>
+                            {next === "PUBLISHED" ? "Approve & Publish" : `Move to ${next}`}
+                          </Button>
                         )}
                       </div>
-                    );
-                  })
-                )}
-              </div>
-            </Card>
-          </div>
-        )}
 
-        {/* BILLING */}
-        {tab === "billing" && (
-          <Card className="overflow-hidden shadow-xs">
-            <CardHeader className="border-b border-border/60 bg-slate-50/60 pb-4">
-              <CardTitle className="text-base">Invoices &amp; Payments</CardTitle>
-              <CardDescription>
-                Atomic server-side balances with overpayment protection and refund tracking.
-              </CardDescription>
-            </CardHeader>
-            <div className="divide-y divide-border/60 bg-white">
-              {invoices.length === 0 ? (
-                <p className="p-10 text-center text-sm text-muted-foreground">No invoices yet.</p>
-              ) : (
-                invoices.map((inv) => {
-                  const pct = inv.total > 0 ? Math.min(100, (inv.paidAmount / inv.total) * 100) : 0;
-                  return (
-                    <div
-                      key={inv.id}
-                      className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center"
-                    >
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-sm font-semibold">
-                            {inv.invoiceNumber}
-                          </span>
-                          <Badge
-                            variant={
-                              inv.status === "PAID"
-                                ? "success"
-                                : inv.status === "PARTIAL"
-                                  ? "warning"
-                                  : "secondary"
-                            }
-                          >
-                            {inv.status}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {inv.patient.fullName} · {inv.branch.code}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <div className="h-2 max-w-xs flex-1 overflow-hidden rounded-full bg-muted">
-                            <div
-                              className={cn(
-                                "h-full rounded-full transition-all",
-                                pct >= 100 ? "bg-emerald-500" : "bg-primary",
-                              )}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="text-xs text-muted-foreground tabular-nums">
-                            {formatCurrency(inv.paidAmount)} / {formatCurrency(inv.total)} paid
-                            {inv.balanceDue > 0 ? ` · Due ${formatCurrency(inv.balanceDue)}` : ""}
-                          </span>
-                        </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {LAB_STEPS.map((step, idx) => (
+                          <div
+                            key={step}
+                            className={cn(
+                              "h-1 rounded-full",
+                              idx <= stepIndex ? "bg-primary" : "bg-muted",
+                            )}
+                          />
+                        ))}
                       </div>
 
-                      {["ADMIN", "RECEPTIONIST"].includes(user.role) && inv.balanceDue > 0 && (
-                        <div className="flex shrink-0 gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handlePayInvoice(inv, Math.ceil(inv.balanceDue / 2))}
-                          >
-                            Pay 50%
-                          </Button>
-                          <Button size="sm" onClick={() => handlePayInvoice(inv, inv.balanceDue)}>
-                            Settle Due
-                          </Button>
-                        </div>
+                      {order.resultSummary && (
+                        <p className="text-xs text-emerald-700">
+                          <span className="font-semibold">Result:</span> {order.resultSummary}
+                          {order.approvedBy ? ` · Approved by ${order.approvedBy.fullName}` : ""}
+                        </p>
                       )}
                     </div>
                   );
                 })
               )}
             </div>
-          </Card>
+          </div>
+        )}
+
+        {/* BILLING */}
+        {tab === "billing" && (
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {invoices.length === 0 ? (
+              <p className="py-14 text-center text-sm text-muted-foreground">No invoices yet.</p>
+            ) : (
+              invoices.map((inv) => {
+                const pct = inv.total > 0 ? Math.min(100, (inv.paidAmount / inv.total) * 100) : 0;
+                return (
+                  <div
+                    key={inv.id}
+                    className="flex flex-col justify-between gap-4 py-5 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-semibold">{inv.invoiceNumber}</span>
+                        <Badge
+                          variant={
+                            inv.status === "PAID"
+                              ? "success"
+                              : inv.status === "PARTIAL"
+                                ? "warning"
+                                : "secondary"
+                          }
+                        >
+                          {inv.status}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground">
+                          {inv.patient.fullName} · {inv.branch.code}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="h-1.5 max-w-xs flex-1 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={cn(
+                              "h-full rounded-full",
+                              pct >= 100 ? "bg-emerald-500" : "bg-primary",
+                            )}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {formatCurrency(inv.paidAmount)} / {formatCurrency(inv.total)}
+                          {inv.balanceDue > 0 ? ` · Due ${formatCurrency(inv.balanceDue)}` : ""}
+                        </span>
+                      </div>
+                    </div>
+
+                    {["ADMIN", "RECEPTIONIST"].includes(user.role) && inv.balanceDue > 0 && (
+                      <div className="flex shrink-0 gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handlePayInvoice(inv, Math.ceil(inv.balanceDue / 2))}
+                        >
+                          Pay 50%
+                        </Button>
+                        <Button size="sm" onClick={() => handlePayInvoice(inv, inv.balanceDue)}>
+                          Settle Due
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
         )}
 
         {/* NOTIFICATIONS */}
         {tab === "notifications" && (
-          <Card className="overflow-hidden shadow-xs">
-            <CardHeader className="border-b border-border/60 bg-slate-50/60 pb-4">
-              <CardTitle className="text-base">Notifications</CardTitle>
-              <CardDescription>
-                Real-time alerts for bookings, queue calls, cancellations, and approved reports.
-              </CardDescription>
-            </CardHeader>
-            <div className="divide-y divide-border/60 bg-white">
-              {notifications.length === 0 ? (
-                <p className="p-10 text-center text-sm text-muted-foreground">
-                  You&apos;re all caught up.
-                </p>
-              ) : (
-                notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={cn(
-                      "flex flex-wrap items-center justify-between gap-3 px-6 py-4",
-                      !n.readAt && "bg-sky-50/40",
-                    )}
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold">{n.title}</span>
-                        {!n.readAt && <Badge variant="info">NEW</Badge>}
-                      </div>
-                      <p className="mt-0.5 text-xs text-muted-foreground">{n.message}</p>
+          <div className="divide-y divide-border/70 border-y border-border/70">
+            {notifications.length === 0 ? (
+              <p className="py-14 text-center text-sm text-muted-foreground">
+                You&apos;re all caught up.
+              </p>
+            ) : (
+              notifications.map((n) => (
+                <div key={n.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">{n.title}</span>
+                      {!n.readAt && <span className="h-2 w-2 rounded-full bg-primary" />}
                     </div>
-                    {!n.readAt && (
-                      <Button size="sm" variant="outline" onClick={() => handleMarkRead(n.id)}>
-                        Mark read
-                      </Button>
-                    )}
+                    <p className="mt-0.5 text-xs text-muted-foreground">{n.message}</p>
                   </div>
-                ))
-              )}
-            </div>
-          </Card>
+                  {!n.readAt && (
+                    <Button size="sm" variant="outline" onClick={() => handleMarkRead(n.id)}>
+                      Mark read
+                    </Button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
         )}
       </section>
     </div>
   );
 }
 
-function KpiCard({
+function Stat({
   label,
   value,
-  hint,
   icon: Icon,
-  accent,
 }: {
   label: string;
-  value: string;
-  hint: string;
+  value: string | number;
   icon: typeof Users;
-  accent?: boolean;
 }) {
   return (
-    <Card className={cn("shadow-xs", accent && "border-primary/30 bg-teal-50/40")}>
-      <CardContent className="p-5">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <span
-            className={cn(
-              "flex h-8 w-8 items-center justify-center rounded-lg",
-              accent ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
-            )}
-          >
-            <Icon className="h-4 w-4" />
-          </span>
-        </div>
-        <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>
-      </CardContent>
-    </Card>
+    <div className="rounded-2xl border border-border/80 bg-white p-5">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>{label}</span>
+        <Icon className="h-4 w-4 text-primary" />
+      </div>
+      <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
+    </div>
   );
 }
